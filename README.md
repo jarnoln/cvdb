@@ -24,8 +24,7 @@ Using
  - [GitHub](https://github.com/jarnoln/cvdb/) for version control
  - [Ansible](https://www.ansible.com/) for provisioning servers
  - [Fabric](http://www.fabfile.org/) for automated deployments
- - [Travis](https://travis-ci.org/jarnoln/cvdb) and
-   [CircleCI](https://circleci.com/gh/jarnoln/cvdb) for test automation
+ - [CircleCI](https://circleci.com/gh/jarnoln/cvdb) for test automation
  - [codecov.io](https://codecov.io/gh/jarnoln/cvdb) for test coverage tracking
  - [django-allauth](http://django-allauth.readthedocs.io/en/latest/) for 3rd party authentication
  - [JSON resume](https://github.com/jsonresume) as reference resume format 
