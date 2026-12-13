@@ -8,7 +8,7 @@ chardet==7.7.0
 cssselect==1.6.0
 cssselect2==0.10.1
 defusedxml==0.7.1
-Django==6.1.2
+Django==6.1.4
 django-allauth[socialaccount]==65.20.1
 django-filter==26.2
 djangorestframework==3.18.3
