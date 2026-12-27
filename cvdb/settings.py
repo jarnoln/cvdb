@@ -21,6 +21,7 @@ PROJECT_NAME = os.path.basename(SETTINGS_DIR)
 
 
 try:
+    from . import site_config
     from .site_config import ALLOWED_HOSTS
     from .site_config import CORS_ALLOWED_ORIGINS
     from .site_config import CSRF_COOKIE_SECURE
@@ -43,7 +44,6 @@ assert os.path.exists(LOG_DIR), 'Log directory {} does not exist'.format(LOG_DIR
 
 # See https://docs.djangoproject.com/en/1.11/howto/deployment/checklist/
 
-SITE_ID = 1
 ADMINS = [('Jarno', 'jarnoln@gmail.com')]
 
 
@@ -54,16 +54,9 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.sites',
     'rest_framework',
     'users',
-    'viewcv',  # Needs to be defined before allauth to override templates
-    'allauth',
-    'allauth.account',
-    'allauth.socialaccount',
-    'allauth.socialaccount.providers.github',
-    'allauth.socialaccount.providers.google',
-    'allauth.socialaccount.providers.twitter',
+    'viewcv',
     'behave_django',
 ]
 
@@ -75,14 +68,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'allauth.account.middleware.AccountMiddleware'
-]
-
-AUTHENTICATION_BACKENDS = [
-    # Needed to login by username in Django admin, regardless of `allauth`
-    'django.contrib.auth.backends.ModelBackend',
-    # `allauth` specific authentication methods, such as login by e-mail
-    'allauth.account.auth_backends.AuthenticationBackend',
 ]
 
 ROOT_URLCONF = 'cvdb.urls'
@@ -98,8 +83,6 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                # `allauth` needs this from django
-                'django.template.context_processors.request',
             ],
         },
     },
@@ -122,16 +105,24 @@ DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
 
 # Password validation
 # https://docs.djangoproject.com/en/1.11/ref/settings/#auth-password-validators
-AUTH_PASSWORD_VALIDATORS = []
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},  # At least 8 characters
+]
 
 # Email settings
 SERVER_EMAIL = 'django@cvdb.fi'  # Used for error and log messages
 DEFAULT_FROM_EMAIL = 'accounts@cvdb.fi'  # Used for normal emails (mostly account email verifications)
 
-# Django allauth settings
-# http://django-allauth.readthedocs.io/en/latest/configuration.html
-ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'https' if not DEBUG else 'http'
-SOCIALACCOUNT_QUERY_EMAIL = True
+# Mail server is optional: define these in site_config.py to be able to send emails
+EMAIL_HOST = getattr(site_config, 'EMAIL_HOST', '')
+EMAIL_PORT = getattr(site_config, 'EMAIL_PORT', 587)
+EMAIL_HOST_USER = getattr(site_config, 'EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = getattr(site_config, 'EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = getattr(site_config, 'EMAIL_USE_TLS', True)
+EMAIL_TIMEOUT = 10
+if not EMAIL_HOST:
+    # Print emails to console in development, discard them in production
+    EMAIL_BACKEND = 'django.core.mail.backends.{}.EmailBackend'.format('console' if DEBUG else 'dummy')
 
 # Internationalization
 # https://docs.djangoproject.com/en/1.11/topics/i18n/
@@ -147,11 +138,12 @@ STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(SITE_DIR, 'static')
 
 # Security
-CSRF_COOKIE_SECURE = False
-SESSION_COOKIE_SECURE = False
+# Cookie and SSL redirect settings come from site_config.py
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_SSL_REDIRECT = False
+if not DEBUG:
+    # Set by nginx, which overwrites any value sent by the client
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 X_FRAME_OPTIONS = 'DENY'
 
 LOGGING = {
