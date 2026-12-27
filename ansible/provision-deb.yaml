@@ -159,6 +159,8 @@
         src: nginx.conf.j2
         dest: /etc/nginx/sites-available/{{ site_name }}
         mode: "0644"
+      vars:
+        use_https: "{{ certificate.stat.exists }}"
       notify: Reload nginx
 
     - name: Enable nginx config
@@ -182,13 +184,10 @@
               --domain {{ site_names | join(' --domain ') }}
             creates: /etc/letsencrypt/live/{{ site_name }}/fullchain.pem
 
-        - name: Check certificate
-          ansible.builtin.stat:
-            path: /etc/letsencrypt/live/{{ site_name }}/fullchain.pem
-          register: certificate
-
         - name: Add nginx config with HTTPS
           ansible.builtin.template: *nginx_config
+          vars:
+            use_https: true
           notify: Reload nginx
 
   handlers:

@@ -18,14 +18,14 @@ server {
     }
 
     location / {
-{% if certificate.stat.exists %}
+{% if use_https %}
         return 301 https://$host$request_uri;
 {% else %}
         return 503;
 {% endif %}
     }
 }
-{% if certificate.stat.exists %}
+{% if use_https %}
 
 # Reject requests to unknown host names
 server {
