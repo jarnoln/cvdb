@@ -1,0 +1,82 @@
+#!/bin/bash
+# {{ ansible_managed }}
+#
+# Deploy given commit of master branch: cvdb-deploy <full commit hash>
+#
+# GitHub Actions runs this over SSH. Its key is limited to this command (see
+# authorized_keys), so the commit hash comes in SSH_ORIGINAL_COMMAND.
+# If anything fails, goes back to previous code. Does not undo database
+# migrations: database backups are in {{ site_dir }}/backups.
+set -Eeuo pipefail
+
+site_dir={{ site_dir }}
+source_dir=$site_dir/source
+bin_dir=$site_dir/virtualenv/bin
+backup_dir=$site_dir/backups
+commit=${SSH_ORIGINAL_COMMAND:-${1:-}}
+
+if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Usage: cvdb-deploy <full commit hash>" >&2
+    exit 2
+fi
+
+exec 9>"$site_dir/deploy.lock"
+flock --wait 600 9
+
+cd "$source_dir"
+git fetch --quiet origin master
+if ! git merge-base --is-ancestor "$commit" origin/master; then
+    echo "Commit $commit is not in master" >&2
+    exit 2
+fi
+previous=$(git rev-parse HEAD)
+
+install_code() {
+    git reset --quiet --hard "$1"
+    "$bin_dir/pip" install --quiet --disable-pip-version-check -r requirements.txt
+    "$bin_dir/python" manage.py collectstatic --noinput --verbosity 0
+}
+
+restart() {
+    sudo /usr/bin/systemctl restart cvdb.gunicorn.service
+}
+
+# Public CV list needs working database
+health_check() {
+    local i
+    for i in {1..20}; do
+        if curl --silent --fail --output /dev/null --max-time 10 \
+            --unix-socket /run/cvdb/gunicorn.sock \
+            --header "Host: {{ site_name }}" --header "X-Forwarded-Proto: https" \
+            http://localhost/list/; then
+            return 0
+        fi
+        sleep 1
+    done
+    echo "Health check failed" >&2
+    return 1
+}
+
+roll_back() {
+    trap - ERR
+    set +e
+    echo "Deploying $commit failed, going back to $previous" >&2
+    install_code "$previous"
+    restart
+    health_check && echo "Rolled back to $previous" >&2
+    exit 1
+}
+trap roll_back ERR
+
+if [[ -f db.sqlite3 ]]; then
+    mkdir -p "$backup_dir"
+    sqlite3 db.sqlite3 ".backup '$backup_dir/$(date +%Y%m%d-%H%M%S)-${previous:0:8}.sqlite3'"
+    # Keep 10 latest
+    ls -1 "$backup_dir"/*.sqlite3 | head -n -10 | xargs --no-run-if-empty rm --
+fi
+
+install_code "$commit"
+"$bin_dir/python" manage.py migrate --noinput
+restart
+health_check
+echo "Deployed $commit"

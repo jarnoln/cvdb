@@ -1,6 +1,6 @@
 # CVDB
 
-[![CircleCI](https://circleci.com/gh/jarnoln/cvdb.svg?style=shield)](https://circleci.com/gh/jarnoln/cvdb)
+[![CI](https://github.com/jarnoln/cvdb/actions/workflows/ci.yml/badge.svg)](https://github.com/jarnoln/cvdb/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/jarnoln/cvdb/branch/master/graph/badge.svg)](https://codecov.io/gh/jarnoln/cvdb)
 
 CV database for storing and displaying CVs and resumes. There are many like it, but this one is mine.
@@ -23,32 +23,39 @@ Using
    [Selenium](http://www.seleniumhq.org/) for functional testing
  - [GitHub](https://github.com/jarnoln/cvdb/) for version control
  - [Ansible](https://www.ansible.com/) for provisioning servers
- - [Fabric](http://www.fabfile.org/) for automated deployments
- - [CircleCI](https://circleci.com/gh/jarnoln/cvdb) for test automation
+ - [GitHub Actions](https://github.com/jarnoln/cvdb/actions) for test automation and deployments
  - [codecov.io](https://codecov.io/gh/jarnoln/cvdb) for test coverage tracking
- - [django-allauth](http://django-allauth.readthedocs.io/en/latest/) for 3rd party authentication
  - [JSON resume](https://github.com/jsonresume) as reference resume format 
  - [PyCharm](https://www.jetbrains.com/pycharm/) as IDE
  - [Obey the testing goat](https://www.obeythetestinggoat.com/) for guidance and inspiration
 
 Deploy
 ------------
-[Install Ansible](https://docs.ansible.com/ansible/latest/installation_guide/intro_installation.html)
+Every push to master is tested and then deployed to [cvdb.fi](https://cvdb.fi)
+by [GitHub Actions](https://github.com/jarnoln/cvdb/blob/master/.github/workflows/ci.yml).
+If deploying fails, server goes back to previous version.
 
-Install fabric 1.x:
+To set up a new server (Debian 13):
 
-    pip install - r requirements-deploy.txt 
+ 1. [Install Ansible](https://docs.ansible.com/ansible/latest/installation_guide/intro_installation.html)
+ 2. Point DNS to the server and set its address in ansible/inventory,
+    .github/workflows/ci.yml and .github/known_hosts
+ 3. Create SSH key for deployments. Put public key to ansible/deploy_key.pub and
+    private key to GitHub Actions secret DEPLOY_SSH_KEY.
+ 4. Provision the server:
 
-Get sources:
+        ansible-playbook -i ansible/inventory ansible/provision-deb.yaml
 
-    git clone https://github.com/jarnoln/cvdb.git
+ 5. Push to master, or deploy a commit by hand on the server:
 
-Add your host to ansible/inventory. Then:
+        sudo -u django cvdb-deploy FULL_COMMIT_HASH
 
-    ansible-playbook -i ansible/inventory ansible/provision-deb.yaml
+ 6. Create admin user on the server:
 
-    fab -f fabfile.py deploy:host=user@host
+        cd /srv/cvdb/source
+        sudo -u django ../virtualenv/bin/python manage.py createsuperuser
 
+Database is backed up to /srv/cvdb/backups before each deployment.
 
 Set up development environment
 ------------------------------
@@ -70,8 +77,6 @@ Generate site config:
 Initialize DB:
 
     ./manage.py migrate
-    ./manage.py makemigrations viewcv
-    ./manage.py migrate viewcv
 
 Run tests:
 
@@ -79,14 +84,18 @@ Run tests:
 
 If tests pass, you should be good to go.
 
+If you change models, create migrations and commit them:
+
+    ./manage.py makemigrations
+
 Run development server:
 
     ./manage.py runserver
 
 Now should be able to see CVDB in your browser at http://127.0.0.1:8000/
 
-Note: When trying to sign up on local server, sending confirmation email fails
-unless a mail server is installed. Installing for example Postfix should fix
-this:
+Emails are printed to console unless mail server is defined in cvdb/site_config.py:
 
-    sudo apt install postfix
+    EMAIL_HOST = 'smtp.example.com'
+    EMAIL_HOST_USER = 'user'
+    EMAIL_HOST_PASSWORD = 'password'

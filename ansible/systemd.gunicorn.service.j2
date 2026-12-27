@@ -3,11 +3,16 @@ Description=Gunicorn server for {{ site_name }}
 After=network.target
 
 [Service]
-User={{ ansible_user }}
-Group={{ ansible_user }}
-WorkingDirectory=/home/{{ ansible_user }}/sites/{{ site_name }}/source
-ExecStart=/home/{{ ansible_user }}/sites/{{ site_name }}/virtualenv/bin/gunicorn --bind unix:/tmp/{{ site_name }}.socket cvdb.wsgi:application --workers 3
+User={{ app_user }}
+Group={{ app_user }}
+WorkingDirectory={{ site_dir }}/source
+RuntimeDirectory=cvdb
+ExecStart={{ site_dir }}/virtualenv/bin/gunicorn --bind unix:/run/cvdb/gunicorn.sock cvdb.wsgi:application --workers 2 --timeout 60
 Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target
