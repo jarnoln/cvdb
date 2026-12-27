@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n cv_html %}
 
 <header>
   <h1 id="title-name"> {{ cv.user.first_name }} {{ cv.user.last_name }}</h1>
@@ -62,8 +62,8 @@
 {% if info.profile_list %}
   <h3> Profiles </h3>
   {% for profile in info.profile_list %}
-    {% if profile.url and profile.username %}
-      <div>{{ profile.network }}: <a href="{{ profile.url }}">{{ profile.username }}</a></div>
+    {% if profile.url|web_url and profile.username %}
+      <div>{{ profile.network }}: <a href="{{ profile.url|web_url }}">{{ profile.username }}</a></div>
     {% else %}
       <div>{{ profile.network }}</div>
     {% endif %}
@@ -72,7 +72,7 @@
 {% endif %}
 
 {% if info.summary %}
-    <div>{{ info.summary|safe }}</div>
+    <div>{{ info.summary|clean_html }}</div>
 {% endif %}
 {% endwith %}
 </aside>
@@ -128,7 +128,7 @@
       {{ edu.institution }}
     {% endif %}
    </h3>
-   {% if edu.summary %}<div>{{ edu.summary|safe }}</div>{% endif %}
+   {% if edu.summary %}<div>{{ edu.summary|clean_html }}</div>{% endif %}
 {% endfor %}
 
 {% if cv.volunteer_set.count > 0 %}
@@ -149,7 +149,7 @@
     {% endif %}
     </strong>
     {% if vol.summary %}
-    <ul> <li> {{ vol.summary|safe }} </li> </ul>
+    <ul> <li> {{ vol.summary|clean_html }} </li> </ul>
     {% endif %}
   </li>
   {% endfor %}
@@ -175,7 +175,7 @@
         {% if project.keyword_str %}
         Technologies: {{ project.keyword_str }}<br />
         {% endif %}
-        {{ project.description|safe }}
+        {{ project.description|clean_html }}
     </div>
     {% endif %}
   {% endfor %}
@@ -199,7 +199,7 @@
       {% endif %}
       {% if project.industry %}Industry: {{ project.industry }}<br />{% endif %}
       {% if project.client %}Client: {{ project.client }}<br />{% endif %}
-      {{ project.description|safe }}
+      {{ project.description|clean_html }}
     </div>
     {% endif %}
   {% endfor %}

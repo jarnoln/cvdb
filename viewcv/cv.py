@@ -1,5 +1,4 @@
 import logging
-import weasyprint
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse, reverse_lazy
 from django.views.generic import DetailView, ListView, RedirectView
@@ -9,6 +8,7 @@ from django.contrib import auth
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from .models import Cv
+from .pdf import html_to_pdf
 
 
 class CvOwnList(ListView):
@@ -55,7 +55,10 @@ class CvDetail(DetailView):
                 return cv.first()
 
         else:
-            return super(CvDetail, self).get_object()
+            cv = super(CvDetail, self).get_object()
+            if cv.public or cv.can_edit(self.request.user):
+                return cv
+            raise Http404
 
     def get_context_data(self, **kwargs):
         context = super(CvDetail, self).get_context_data(**kwargs)
@@ -73,7 +76,7 @@ class CvDetail(DetailView):
                 file_name = '{}.pdf'.format(self.object.user.username)
                 # html_string = render_to_string(self.get_template_names()[0], context=context)
                 # Keep PDF in memory: CVs are personal data, so do not leave copies on disk
-                pdf = weasyprint.HTML(string=html_string).write_pdf()
+                pdf = html_to_pdf(html_string)
                 response = HttpResponse(pdf, content_type='application/pdf')
                 response['Content-Disposition'] = 'attachment; filename="{}"'.format(file_name)
                 return response
