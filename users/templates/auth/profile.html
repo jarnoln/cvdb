@@ -12,11 +12,13 @@
     <td> {{ target_user.username }} </td>
     <td> &nbsp; </td>
   </tr>
+  {% if can_see_email %}
   <tr>
     <th> {% trans 'Email' %} </th>
     <td> {{ target_user.email }} </td>
     <td> {% if target_user == user %}<a href="{% url 'user_update' target_user %}"> {% trans 'Change' %} </a>{% endif %} </td>
   </tr>
+  {% endif %}
   <tr>
     <th> {% trans 'First name' %} </th>
     <td colspan="2"> {{ target_user.first_name }} </td>
