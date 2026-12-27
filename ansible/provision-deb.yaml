@@ -1,85 +1,202 @@
 ---
-- name: prepare server
+# Set up Debian 13 server. Safe to run again.
+- name: Prepare server
   hosts: all
   become: true
   vars:
-      host: "{{ inventory_hostname }}"
-      swap_size: 1G
+    app_user: django
+    site_dir: /srv/cvdb
+    site_names: ["{{ site_name }}", "www.{{ site_name }}", "staging.{{ site_name }}"]
+    repo_url: https://github.com/jarnoln/cvdb.git
+    swap_size: 1G
 
   tasks:
-    - name: check connection
-      ping:
+    - name: Install required packages
+      ansible.builtin.apt:
+        update_cache: true
+        name:
+          - nginx
+          - certbot
+          - ufw
+          - unattended-upgrades
+          - git
+          - curl
+          - sqlite3
+          - sudo
+          - build-essential
+          - python3-dev
+          - python3-venv
+          - libffi-dev
+          - libcairo2
+          - libpango-1.0-0
+          - libpangocairo-1.0-0
+          - libpangoft2-1.0-0
+          - libgdk-pixbuf-2.0-0
+          - shared-mime-info
 
-    - name: install required packages
-      apt: pkg={{item}} state=present
-      with_items:
-        - nginx
-        - git
-        - build-essential
-        - python3-dev
-        - python3-virtualenv
-        - libcairo2
-        - libpango-1.0-0
-        - libpangocairo-1.0-0
-        - libgdk-pixbuf2.0-0
-        - shared-mime-info
-        - libffi-dev
-        - postfix
+    - name: Create swap file
+      ansible.builtin.shell: |
+        set -e
+        fallocate -l {{ swap_size }} /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+      args:
+        creates: /swapfile
 
-    - name: create swap file
-      command: fallocate -l {{ swap_size }} /swapfile creates=/swapfile
+    - name: Add swap file to fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
 
-    - name: set swap file permissions
-      file: path=/swapfile mode=0600
+    - name: Allow SSH, HTTP and HTTPS through firewall
+      ansible.builtin.command: ufw allow {{ item }}/tcp
+      loop: [22, 80, 443]
+      register: ufw_allow
+      changed_when: "'added' in ufw_allow.stdout"
 
-    - name: check active swap
-      command: swapon --show=NAME --noheadings
-      register: active_swap
+    - name: Enable firewall
+      ansible.builtin.command: ufw --force enable
       changed_when: false
 
-    - name: format swap file
-      command: mkswap /swapfile
-      when: "'/swapfile' not in active_swap.stdout"
+    - name: Create application user
+      ansible.builtin.user:
+        name: "{{ app_user }}"
+        shell: /bin/bash
 
-    - name: enable swap file
-      command: swapon /swapfile
-      when: "'/swapfile' not in active_swap.stdout"
+    - name: Create directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.owner }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: "{{ site_dir }}", owner: "{{ app_user }}", mode: "0755"}
+        - {path: "{{ site_dir }}/static", owner: "{{ app_user }}", mode: "0755"}
+        - {path: "{{ site_dir }}/log", owner: "{{ app_user }}", mode: "0750"}
+        - {path: "{{ site_dir }}/backups", owner: "{{ app_user }}", mode: "0700"}
+        - {path: "/home/{{ app_user }}/.ssh", owner: "{{ app_user }}", mode: "0700"}
+        - {path: /var/www/acme, owner: root, mode: "0755"}
 
-    - name: add swap file to fstab
-      lineinfile: dest=/etc/fstab line="/swapfile none swap sw 0 0"
+    # Only creates the initial checkout, after that cvdb-deploy updates it
+    - name: Get sources
+      become: true
+      become_user: "{{ app_user }}"
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ site_dir }}/source"
+        version: master
+        update: false
 
-    - name: start nginx
-      service: name=nginx state=started
+    - name: Create virtual environment
+      become: true
+      become_user: "{{ app_user }}"
+      ansible.builtin.command:
+        cmd: python3 -m venv {{ site_dir }}/virtualenv
+        creates: "{{ site_dir }}/virtualenv"
 
-    - name: write gunicorn systemd service script
-      template:
-          src=./systemd.gunicorn.service.j2
-          dest=/etc/systemd/system/cvdb.gunicorn.service
-      notify:
-          - restart gunicorn
+    - name: Generate site config
+      become: true
+      become_user: "{{ app_user }}"
+      ansible.builtin.shell:
+        cmd: >
+          umask 077 &&
+          python3 {{ site_dir }}/source/cvdb/generate_site_config.py
+          --production {{ site_name }} {{ site_dir }}/source/cvdb/site_config.py
+        creates: "{{ site_dir }}/source/cvdb/site_config.py"
 
-    - name: add nginx config to sites-available
-      template:
-          src=./nginx.conf.j2
-          dest=/etc/nginx/sites-available/{{ host }}
-      notify:
-          - restart nginx
+    - name: Install deploy script
+      ansible.builtin.template:
+        src: cvdb-deploy.j2
+        dest: /usr/local/bin/cvdb-deploy
+        mode: "0755"
 
-    - name: add symlink in nginx sites-enabled
-      file:
-          src=/etc/nginx/sites-available/{{ host }}
-          dest=/etc/nginx/sites-enabled/{{ host }}
-          state=link
-      notify:
-          - restart nginx
+    - name: Allow deploy script to restart gunicorn
+      ansible.builtin.copy:
+        content: "{{ app_user }} ALL=(root) NOPASSWD: /usr/bin/systemctl restart cvdb.gunicorn.service\n"
+        dest: /etc/sudoers.d/cvdb-deploy
+        mode: "0440"
+        validate: visudo -cf %s
+
+    - name: Allow GitHub Actions to run deploy script, and nothing else
+      ansible.builtin.copy:
+        content: |
+          restrict,command="/usr/local/bin/cvdb-deploy" {{ lookup('file', 'deploy_key.pub') }}
+        dest: /home/{{ app_user }}/.ssh/authorized_keys
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0600"
+
+    # Not started here: first deploy does it
+    - name: Install gunicorn service
+      ansible.builtin.template:
+        src: systemd.gunicorn.service.j2
+        dest: /etc/systemd/system/cvdb.gunicorn.service
+        mode: "0644"
+      notify: Restart gunicorn
+
+    - name: Enable gunicorn service
+      ansible.builtin.systemd_service:
+        name: cvdb.gunicorn.service
+        daemon_reload: true
+        enabled: true
+
+    - name: Disable default nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload nginx
+
+    - name: Check if there is a certificate
+      ansible.builtin.stat:
+        path: /etc/letsencrypt/live/{{ site_name }}/fullchain.pem
+      register: certificate
+
+    # Nginx does not start if certificate is missing, so at first only serve HTTP
+    - name: Add nginx config
+      ansible.builtin.template: &nginx_config
+        src: nginx.conf.j2
+        dest: /etc/nginx/sites-available/{{ site_name }}
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Enable nginx config
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/{{ site_name }}
+        dest: /etc/nginx/sites-enabled/{{ site_name }}
+        state: link
+      notify: Reload nginx
+
+    - name: Reload nginx now if needed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Get certificate
+      when: not certificate.stat.exists
+      block:
+        - name: Request certificate (DNS must already point to this server)
+          ansible.builtin.command:
+            cmd: >
+              certbot certonly --non-interactive --agree-tos --register-unsafely-without-email
+              --webroot --webroot-path /var/www/acme --deploy-hook "systemctl reload nginx"
+              --domain {{ site_names | join(' --domain ') }}
+            creates: /etc/letsencrypt/live/{{ site_name }}/fullchain.pem
+
+        - name: Check certificate
+          ansible.builtin.stat:
+            path: /etc/letsencrypt/live/{{ site_name }}/fullchain.pem
+          register: certificate
+
+        - name: Add nginx config with HTTPS
+          ansible.builtin.template: *nginx_config
+          notify: Reload nginx
 
   handlers:
-    - name: restart gunicorn
-      systemd:
-          name=cvdb.gunicorn
-          daemon_reload=yes
-          enabled=yes
-          state=restarted
+    # Try-restart does nothing if service is not running yet
+    - name: Restart gunicorn
+      ansible.builtin.command: systemctl try-restart cvdb.gunicorn.service  # noqa: command-instead-of-module
+      changed_when: true
 
-    - name: restart nginx
-      service:  name=nginx state=restarted
+    - name: Reload nginx
+      ansible.builtin.shell: nginx -t && systemctl reload-or-restart nginx
+      changed_when: true

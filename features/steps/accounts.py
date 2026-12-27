@@ -1,6 +1,5 @@
 from time import sleep
 from behave import given, when, then
-from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -14,11 +13,6 @@ def signed_up_user(context):
     )
     user.set_password(context.password)
     user.save()
-    EmailAddress.objects.get_or_create(
-        user=user,
-        email=context.email,
-        defaults={'verified': True, 'primary': True},
-    )
 
 
 @when('I open root page')
@@ -59,7 +53,7 @@ def step_impl(context):
 
 @when(u'I fill login form')
 def step_impl(context):
-    context.browser.find_element(By.ID, 'id_login').send_keys(context.username)
+    context.browser.find_element(By.ID, 'id_username').send_keys(context.username)
     context.browser.find_element(By.ID, 'id_password').send_keys(context.password)
     context.browser.find_element(By.ID, 'id_password').send_keys(Keys.ENTER)
     sleep(2)

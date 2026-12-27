@@ -1,38 +1,64 @@
+# {{ ansible_managed }}
+# Limit login attempts etc. Only POST requests are counted.
+map $request_method $auth_limit_key {
+    POST    $binary_remote_addr;
+    default "";
+}
+limit_req_zone $auth_limit_key zone=auth:1m rate=10r/m;
+
 # Listen to HTTP and redirect to HTTPS
 server {
-    listen 80;
-    listen [::]:80; #IPv6
-    server_name {{ site_name }} www.{{ site_name }};
-    return 301 https://$host$request_uri;
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name {{ site_names | join(' ') }};
+
+    # This is used by certbot to verify site ownership
+    location /.well-known/acme-challenge/ {
+        root /var/www/acme;
+    }
+
+    location / {
+{% if certificate.stat.exists %}
+        return 301 https://$host$request_uri;
+{% else %}
+        return 503;
+{% endif %}
+    }
+}
+{% if certificate.stat.exists %}
+
+# Reject requests to unknown host names
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    ssl_reject_handshake on;
 }
 
 # Actual HTTPS server
 server {
     listen 443 ssl;
-    listen [::]:443 ssl ipv6only=on; #IPv6
-    server_name {{ site_name }} www.{{ site_name }} staging.{{ site_name }};
+    listen [::]:443 ssl;
+    http2 on;
+    server_name {{ site_names | join(' ') }};
     ssl_certificate /etc/letsencrypt/live/{{ site_name }}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/{{ site_name }}/privkey.pem;
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
 
-    # location /favicon.ico {
-    #     alias /home/{{ ansible_user }}/sites/jln-static/favicon.ico;
-    # }
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
 
-    location /static {
-        alias /home/{{ ansible_user }}/sites/{{ site_name }}/static;
-        autoindex on;
+    location /static/ {
+        alias {{ site_dir }}/static/;
     }
 
-    # This is used by certbot to verify site ownership
-    location /.well-known {
-        alias /home/{{ ansible_user }}/sites/{{ site_name }}/.well-known;
-        autoindex on;
+    location ~ ^/(accounts/(login|signup|password/.*)|admin/login|api-auth/login)/$ {
+        limit_req zone=auth burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass http://unix:/run/cvdb/gunicorn.sock;
     }
 
     location / {
-        proxy_set_header Host {{ site_name }};
-        proxy_pass http://unix:/tmp/{{ site_name }}.socket;
+        proxy_pass http://unix:/run/cvdb/gunicorn.sock;
     }
 }
+{% endif %}

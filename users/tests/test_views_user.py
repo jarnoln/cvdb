@@ -105,14 +105,24 @@ class UpdateUserTest(ExtTestCase):
     def test_can_update_user(self):
         user = self.create_and_log_in_user()
         response = self.client.post(reverse('user_update', args=[user.username]), {
+            'email': 'bruce@wayne.com',
             'first_name': 'Bruce',
             'last_name': 'Wayne'
         }, follow=True)
         self.assertEqual(auth.get_user_model().objects.all().count(), 1)
         user = auth.get_user_model().objects.all()[0]
+        self.assertEqual(user.email, 'bruce@wayne.com')
         self.assertEqual(user.first_name, 'Bruce')
         self.assertEqual(user.last_name, 'Wayne')
         self.assertTemplateUsed(response, 'auth/profile.html')
+
+    def test_cant_take_email_of_other_user(self):
+        user = self.create_and_log_in_user()
+        auth.get_user_model().objects.create(username='other', email='other@default.com')
+        response = self.client.post(reverse('user_update', args=[user.username]), {'email': 'Other@default.com'})
+        self.assertContains(response, 'already exists')
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'tuser@iki.fi')
 
     def test_cant_update_user_if_not_logged_in(self):
         user = auth.get_user_model().objects.create(username='user', email='user@default.com',

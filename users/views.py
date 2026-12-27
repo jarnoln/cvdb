@@ -1,9 +1,12 @@
+from django.conf import settings
 from django.urls import reverse, reverse_lazy
 from django.views.generic import DetailView, ListView
-from django.views.generic.edit import UpdateView, DeleteView
-from django.http import Http404
+from django.views.generic.edit import CreateView, UpdateView, DeleteView
+from django.http import Http404, HttpResponseRedirect
 from django.contrib import auth
+from django.contrib.auth.views import LoginView, RedirectURLMixin
 from django.shortcuts import get_object_or_404
+from .forms import SignupForm, UserUpdateForm
 
 
 def can_edit_user(logged_user, target_user):
@@ -13,6 +16,39 @@ def can_edit_user(logged_user, target_user):
     if logged_user.is_staff:
         return True
     return False
+
+
+class CvLoginView(LoginView):
+    template_name = 'account/login.html'
+    redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Password reset is useless if server can not send emails
+        context['password_reset_enabled'] = bool(settings.EMAIL_HOST)
+        return context
+
+
+class SignupView(RedirectURLMixin, CreateView):
+    """ Create new user account and log in. Follows 'next' parameter like LoginView. """
+    template_name = 'account/signup.html'
+    form_class = SignupForm
+    next_page = 'profile'
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return HttpResponseRedirect(self.get_success_url())
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        user = form.save()
+        auth.login(self.request, user)
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['next'] = self.get_redirect_url()
+        return context
 
 
 class CvUserList(ListView):
@@ -39,7 +75,7 @@ class CvUserDetail(DetailView):
 class CvUserUpdate(UpdateView):
     model = auth.get_user_model()
     slug_field = 'username'
-    fields = ['first_name', 'last_name']
+    form_class = UserUpdateForm
 
     def get_object(self):
         target_user = super(CvUserUpdate, self).get_object()

@@ -18,7 +18,6 @@ from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("accounts/", include('allauth.urls')),
     path("api-auth/", include('rest_framework.urls', namespace='rest_framework')),
     # url(r'^', include('django.contrib.auth.urls')),
     path("api/01/", include('api01.urls', namespace='api01')),
