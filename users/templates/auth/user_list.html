@@ -9,7 +9,7 @@
     <tr>
       <th> {% trans 'Username' %} </th>
       <th colspan="2"> {% trans 'Name' %} </th>
-      <th> {% trans 'Email' %} </th>
+      {% if request.user.is_staff %}<th> {% trans 'Email' %} </th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -18,7 +18,7 @@
       <td> <a href="{% url 'user_detail' user.username %}"> {{ user.username }} </a> </td>
       <td> {{ user.last_name }} </td>
       <td> {{ user.first_name }} </td>
-      <td> {{ user.email }} </td>
+      {% if request.user.is_staff %}<td> {{ user.email }} </td>{% endif %}
     </tr>
 {% endfor %}
   </tbody>

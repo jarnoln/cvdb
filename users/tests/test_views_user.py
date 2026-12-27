@@ -27,6 +27,16 @@ class UserListTest(ExtTestCase):
         self.assertEqual(response.context['user_list'].count(), 3)
         self.assertContains(response, user_3.username)
 
+    def test_emails_are_only_shown_to_staff(self):
+        other = auth.get_user_model().objects.create(username='shinji', email='shinji@nerv.org')
+        user = self.create_and_log_in_user()
+        response = self.client.get(reverse('user_list'))
+        self.assertContains(response, other.username)
+        self.assertNotContains(response, other.email)
+        user.is_staff = True
+        user.save()
+        self.assertContains(self.client.get(reverse('user_list')), other.email)
+
 
 class UserDetailTest(ExtTestCase):
     def test_reverse(self):
@@ -47,8 +57,23 @@ class UserDetailTest(ExtTestCase):
         html = response.content.decode('utf8')
         self.assertTrue(html.startswith('<!DOCTYPE html>'))
         self.assertInHTML(target_user.username, html)
-        self.assertInHTML(target_user.email, html)
+        self.assertNotIn(target_user.email, html)
         self.assertNotIn('Delete account', html)
+
+    def test_email_is_hidden_if_not_logged_in(self):
+        user = auth.get_user_model().objects.create(username='shinji', email='shinji@nerv.org')
+        response = self.client.get(reverse('user_detail', args=[user.username]))
+        self.assertContains(response, user.username)
+        self.assertNotContains(response, user.email)
+
+    def test_user_can_see_own_email(self):
+        user = self.create_and_log_in_user()
+        self.assertContains(self.client.get(reverse('user_detail', args=[user.username])), user.email)
+
+    def test_staff_can_see_email(self):
+        user = auth.get_user_model().objects.create(username='shinji', email='shinji@nerv.org')
+        self.client.force_login(auth.get_user_model().objects.create(username='admin', is_staff=True))
+        self.assertContains(self.client.get(reverse('user_detail', args=[user.username])), user.email)
 
     def test_try_viewing_non_existing_user(self):
         response = self.client.get(reverse('user_detail', args=['dummy_user']))

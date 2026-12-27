@@ -71,6 +71,12 @@ class CvUserDetail(DetailView):
             return target_user
         return auth.get_user(self.request)
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Email addresses are only for user themselves and admins
+        context['can_see_email'] = can_edit_user(logged_user=self.request.user, target_user=self.object)
+        return context
+
 
 class CvUserUpdate(UpdateView):
     model = auth.get_user_model()
