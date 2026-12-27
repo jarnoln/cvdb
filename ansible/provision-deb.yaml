@@ -4,6 +4,7 @@
   become: true
   vars:
       host: "{{ inventory_hostname }}"
+      swap_size: 1G
 
   tasks:
     - name: check connection
@@ -24,6 +25,28 @@
         - shared-mime-info
         - libffi-dev
         - postfix
+
+    - name: create swap file
+      command: fallocate -l {{ swap_size }} /swapfile creates=/swapfile
+
+    - name: set swap file permissions
+      file: path=/swapfile mode=0600
+
+    - name: check active swap
+      command: swapon --show=NAME --noheadings
+      register: active_swap
+      changed_when: false
+
+    - name: format swap file
+      command: mkswap /swapfile
+      when: "'/swapfile' not in active_swap.stdout"
+
+    - name: enable swap file
+      command: swapon /swapfile
+      when: "'/swapfile' not in active_swap.stdout"
+
+    - name: add swap file to fstab
+      lineinfile: dest=/etc/fstab line="/swapfile none swap sw 0 0"
 
     - name: start nginx
       service: name=nginx state=started
