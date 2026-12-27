@@ -72,13 +72,11 @@ class CvDetail(DetailView):
             if context['format'] == 'pdf':
                 file_name = '{}.pdf'.format(self.object.user.username)
                 # html_string = render_to_string(self.get_template_names()[0], context=context)
-                html = weasyprint.HTML(string=html_string)
-                html.write_pdf(file_name)
-                # fs = FileSystemStorage('/tmp')
-                with open(file_name, 'rb') as pdf:
-                    response = HttpResponse(pdf, content_type='application/pdf')
-                    response['Content-Disposition'] = 'attachment; filename="{}"'.format(file_name)
-                    return response
+                # Keep PDF in memory: CVs are personal data, so do not leave copies on disk
+                pdf = weasyprint.HTML(string=html_string).write_pdf()
+                response = HttpResponse(pdf, content_type='application/pdf')
+                response['Content-Disposition'] = 'attachment; filename="{}"'.format(file_name)
+                return response
             else:
                 return HttpResponse(html_string)
 

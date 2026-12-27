@@ -1,4 +1,6 @@
 import datetime
+import os
+import tempfile
 # from unittest import skip
 from django.contrib import auth
 from django.urls import reverse
@@ -158,6 +160,17 @@ class CvDetailTest(ExtTestCase):
         response = self.client.get(reverse('cv_public', args=[creator.username]) + '?format=pdf')
         self.assertTemplateUsed(response, 'viewcv/cv_print.html')
         self.assertEqual(response['Content-Type'], 'application/pdf')
+
+    def test_pdf_is_not_left_on_disk(self):
+        creator = auth.get_user_model().objects.create(username='creator')
+        Cv.objects.create(name='test_cv', title='Test CV', user=creator, public=True, primary=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        with tempfile.TemporaryDirectory() as directory:
+            os.chdir(directory)
+            response = self.client.get(reverse('cv_public', args=[creator.username]) + '?format=pdf')
+            self.assertEqual(os.listdir(directory), [])
+        self.assertTrue(response.content.startswith(b'%PDF'))
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="creator.pdf"')
 
     def test_public_cv(self):
         creator = auth.get_user_model().objects.create(username='creator')
