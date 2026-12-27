@@ -22,7 +22,7 @@
   },
   "skills": [
     {
-      "name": "C++/Qt",
+      "name": "Agentic coding",
       "level": "Good"
     },
     {
@@ -31,7 +31,7 @@
     },
     {
       "name": "TDD",
-      "level": "Excellent"
+      "level": "Good"
     },
     {
       "name": "AWS",
@@ -47,6 +47,10 @@
     },
     {
       "name": "Jenkins",
+      "level": "Good"
+    },
+    {
+      "name": "GitLab",
       "level": "Good"
     }
   ],
@@ -75,7 +79,7 @@
       "summary": "C++ programming for Windows and Linux platforms. UI implementation with Trolltech's Qt library. Android porting. Web services with Django. Worked for projects in Sweden, Taiwan and U.S."
     },
     {
-      "name": "Instrumentointi Ltd",
+      "name": "Insta",
       "position": "Engineer Trainee",
       "url": "http://www.insta.fi",
       "startDate": "2000-11-01",
@@ -183,7 +187,7 @@
       ],
       "startDate": "2020-01-01",
       "endDate": "2020-01-01",
-      "url": "https://altistukset.fi"
+      "url": "https://github.com/jarnoln/exposures"
     },
     {
       "name": "CVDB",
@@ -203,7 +207,7 @@
       ],
       "startDate": "2016-01-01",
       "endDate": "2017-01-01",
-      "url": "http://mitasny.com"
+      "url": "https://github.com/jarnoln/mitasny"
     },
     {
       "name": "Plokkeri",
